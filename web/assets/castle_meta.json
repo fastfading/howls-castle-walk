@@ -1,0 +1,836 @@
+{
+ "legs": {
+  "leg_front_left": {
+   "H": [
+    -3.38,
+    -2.25,
+    2.98
+   ],
+   "K": [
+    -3.48,
+    -3.08,
+    1.82
+   ],
+   "A": [
+    -5.16,
+    -3.42,
+    0.25
+   ],
+   "F": [
+    -5.24,
+    -3.82,
+    0.05
+   ]
+  },
+  "leg_rear_left": {
+   "H": [
+    -2.45,
+    0.35,
+    2.92
+   ],
+   "K": [
+    -2.45,
+    -0.38,
+    1.68
+   ],
+   "A": [
+    -2.92,
+    -1.18,
+    0.27
+   ],
+   "F": [
+    -3.0,
+    -1.58,
+    0.05
+   ]
+  },
+  "leg_front_right": {
+   "H": [
+    1.86,
+    -2.12,
+    2.98
+   ],
+   "K": [
+    1.64,
+    -2.98,
+    1.96
+   ],
+   "A": [
+    2.2,
+    -3.36,
+    0.22
+   ],
+   "F": [
+    2.1,
+    -3.76,
+    0.05
+   ]
+  },
+  "leg_rear_right": {
+   "H": [
+    2.12,
+    0.08,
+    2.9
+   ],
+   "K": [
+    2.12,
+    -0.68,
+    1.74
+   ],
+   "A": [
+    3.52,
+    -1.34,
+    0.22
+   ],
+   "F": [
+    3.56,
+    -1.8,
+    0.05
+   ]
+  }
+ },
+ "materials": {
+  "steel_blue": {
+   "base": [
+    0.039681909478526005,
+    0.06372379528489175,
+    0.09462962659456918
+   ],
+   "metallic": 0.72,
+   "roughness": 0.52,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "rose_dome": {
+   "base": [
+    0.23302199930143813,
+    0.09462962659456918,
+    0.0549717326875717
+   ],
+   "metallic": 0.68,
+   "roughness": 0.52,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "copper_aged": {
+   "base": [
+    0.11280478678675158,
+    0.05087608817155679,
+    0.027211780951381357
+   ],
+   "metallic": 0.76,
+   "roughness": 0.5,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "steel_blue_lt": {
+   "base": [
+    0.08898152563840141,
+    0.12596738774090202,
+    0.15487248594976835
+   ],
+   "metallic": 0.7,
+   "roughness": 0.5,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "rose_rust": {
+   "base": [
+    0.21404114048223255,
+    0.06372379528489175,
+    0.030074104146591292
+   ],
+   "metallic": 0.55,
+   "roughness": 0.55,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "copper_dark": {
+   "base": [
+    0.05925352111727415,
+    0.01960664851623822,
+    0.00926431084760073
+   ],
+   "metallic": 0.84,
+   "roughness": 0.45,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "brass_dark": {
+   "base": [
+    0.10048150993772331,
+    0.06372379528489175,
+    0.027211780951381357
+   ],
+   "metallic": 0.8,
+   "roughness": 0.48,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "steel_blue_dark": {
+   "base": [
+    0.011645430905844125,
+    0.01960664851623822,
+    0.030074104146591292
+   ],
+   "metallic": 0.74,
+   "roughness": 0.52,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "iron_dark": {
+   "base": [
+    0.010022825574869039,
+    0.010022825574869039,
+    0.010816382958706206
+   ],
+   "metallic": 0.78,
+   "roughness": 0.48,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "brass": {
+   "base": [
+    0.27383841647314605,
+    0.1788675039555289,
+    0.06372379528489175
+   ],
+   "metallic": 0.84,
+   "roughness": 0.42,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "copper": {
+   "base": [
+    0.21404114048223255,
+    0.07828831963873101,
+    0.033104766570885055
+   ],
+   "metallic": 0.84,
+   "roughness": 0.41,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "black_hole": {
+   "base": [
+    0.0009287925696594428,
+    0.0009287925696594428,
+    0.00108359133126935
+   ],
+   "metallic": 0.15,
+   "roughness": 0.42,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "steel_grey": {
+   "base": [
+    0.15487248594976835,
+    0.17064493581555268,
+    0.17064493581555268
+   ],
+   "metallic": 0.78,
+   "roughness": 0.42,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "iron_black": {
+   "base": [
+    0.00440084974745434,
+    0.00440084974745434,
+    0.004896310081623859
+   ],
+   "metallic": 0.65,
+   "roughness": 0.55,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "iron_pitted": {
+   "base": [
+    0.021980947079887205,
+    0.01341174889765847,
+    0.010022825574869039
+   ],
+   "metallic": 0.72,
+   "roughness": 0.55,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "plaster_cream": {
+   "base": [
+    0.47699978456654196,
+    0.3672464682101826,
+    0.21404114048223255
+   ],
+   "metallic": 0.0,
+   "roughness": 0.84,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "timber": {
+   "base": [
+    0.017389102368488736,
+    0.008540382112116999,
+    0.004694424527087421
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "win_glow": {
+   "base": [
+    1.0,
+    0.3303437128042374,
+    0.039681909478526005
+   ],
+   "metallic": 0.0,
+   "roughness": 0.38,
+   "emission": [
+    1.0,
+    0.29569980462568246,
+    0.027211780951381357
+   ],
+   "em_strength": 4.0
+  },
+  "win_dark": {
+   "base": [
+    0.0035010160107980036,
+    0.00598105957261676,
+    0.008540382112116999
+   ],
+   "metallic": 0.0,
+   "roughness": 0.3,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "roof_under": {
+   "base": [
+    0.039681909478526005,
+    0.007850573473382362,
+    0.00440084974745434
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "roof_a": {
+   "base": [
+    0.18731666848765954,
+    0.033104766570885055,
+    0.01532520332062848
+   ],
+   "metallic": 0.02,
+   "roughness": 0.74,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "roof_b": {
+   "base": [
+    0.10653922395082352,
+    0.021980947079887205,
+    0.010022825574869039
+   ],
+   "metallic": 0.02,
+   "roughness": 0.76,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "roof_c": {
+   "base": [
+    0.27383841647314605,
+    0.06372379528489175,
+    0.028622072468987392
+   ],
+   "metallic": 0.02,
+   "roughness": 0.72,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "roof_moss": {
+   "base": [
+    0.10048150993772331,
+    0.0835351274258047,
+    0.01960664851623822
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "plaster": {
+   "base": [
+    0.4200332886842154,
+    0.3303437128042374,
+    0.18731666848765954
+   ],
+   "metallic": 0.0,
+   "roughness": 0.86,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "glass_lantern": {
+   "base": [
+    0.9551045992337789,
+    0.5704815954749093,
+    0.19599417930148813
+   ],
+   "metallic": 0.0,
+   "roughness": 0.22,
+   "emission": [
+    1.0,
+    0.5704815954749093,
+    0.1788675039555289
+   ],
+   "em_strength": 3.6
+  },
+  "flag_sage": {
+   "base": [
+    0.19599417930148813,
+    0.34239163959260344,
+    0.19599417930148813
+   ],
+   "metallic": 0.0,
+   "roughness": 0.86,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "rope": {
+   "base": [
+    0.01341174889765847,
+    0.010022825574869039,
+    0.006571403616195705
+   ],
+   "metallic": 0.0,
+   "roughness": 0.85,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "win_glow_soft": {
+   "base": [
+    1.0,
+    0.34239163959260344,
+    0.039681909478526005
+   ],
+   "metallic": 0.0,
+   "roughness": 0.35,
+   "emission": [
+    1.0,
+    0.29569980462568246,
+    0.033104766570885055
+   ],
+   "em_strength": 2.6
+  },
+  "teal_paint": {
+   "base": [
+    0.01341174889765847,
+    0.04696420068912289,
+    0.039681909478526005
+   ],
+   "metallic": 0.15,
+   "roughness": 0.68,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "soil": {
+   "base": [
+    0.00598105957261676,
+    0.003935939504088967,
+    0.002708978328173375
+   ],
+   "metallic": 0.0,
+   "roughness": 0.9,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "leaf_a": {
+   "base": [
+    0.008540382112116999,
+    0.027211780951381357,
+    0.004896310081623859
+   ],
+   "metallic": 0.0,
+   "roughness": 0.78,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "leaf_b": {
+   "base": [
+    0.01960664851623822,
+    0.05087608817155679,
+    0.007194409291082934
+   ],
+   "metallic": 0.0,
+   "roughness": 0.76,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "leaf_c": {
+   "base": [
+    0.00440084974745434,
+    0.017389102368488736,
+    0.008540382112116999
+   ],
+   "metallic": 0.0,
+   "roughness": 0.78,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "flower_red": {
+   "base": [
+    0.3931231302267222,
+    0.01341174889765847,
+    0.011645430905844125
+   ],
+   "metallic": 0.0,
+   "roughness": 0.68,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "flower_pink": {
+   "base": [
+    0.5704815954749093,
+    0.1192801876221121,
+    0.147318999244498
+   ],
+   "metallic": 0.0,
+   "roughness": 0.68,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "flower_cream": {
+   "base": [
+    0.748414103499371,
+    0.6382832153523972,
+    0.3931231302267222
+   ],
+   "metallic": 0.0,
+   "roughness": 0.68,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "flower_yellow": {
+   "base": [
+    0.7105664902244221,
+    0.3931231302267222,
+    0.039681909478526005
+   ],
+   "metallic": 0.0,
+   "roughness": 0.68,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "plaster_yellow": {
+   "base": [
+    0.5382355236010181,
+    0.30699931892751636,
+    0.05087608817155679
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "stack_bronze": {
+   "base": [
+    0.0432336359153358,
+    0.024515013703524748,
+    0.01532520332062848
+   ],
+   "metallic": 0.68,
+   "roughness": 0.56,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "lamp_bulb": {
+   "base": [
+    1.0,
+    0.8275708303626798,
+    0.5704815954749093
+   ],
+   "metallic": 0.0,
+   "roughness": 0.25,
+   "emission": [
+    1.0,
+    0.7874122893956174,
+    0.47699978456654196
+   ],
+   "em_strength": 9.0
+  },
+  "flag_teal": {
+   "base": [
+    0.021980947079887205,
+    0.23302199930143813,
+    0.34239163959260344
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "flag_yellow": {
+   "base": [
+    0.7105664902244221,
+    0.47699978456654196,
+    0.039681909478526005
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "flag_red": {
+   "base": [
+    0.5070785101492276,
+    0.030074104146591292,
+    0.017389102368488736
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "flag_white": {
+   "base": [
+    0.748414103499371,
+    0.692071056865372,
+    0.5704815954749093
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "flag_blue": {
+   "base": [
+    0.030074104146591292,
+    0.11280478678675158,
+    0.3931231302267222
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "rust": {
+   "base": [
+    0.08898152563840141,
+    0.030074104146591292,
+    0.011645430905844125
+   ],
+   "metallic": 0.45,
+   "roughness": 0.72,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "brass_pale": {
+   "base": [
+    0.43387952044860834,
+    0.30699931892751636,
+    0.1192801876221121
+   ],
+   "metallic": 0.86,
+   "roughness": 0.33,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "rose_copper": {
+   "base": [
+    0.26327340845612224,
+    0.12596738774090202,
+    0.07323895587840543
+   ],
+   "metallic": 0.8,
+   "roughness": 0.45,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "red_iron": {
+   "base": [
+    0.21404114048223255,
+    0.01532520332062848,
+    0.008540382112116999
+   ],
+   "metallic": 0.58,
+   "roughness": 0.44,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "steel_light": {
+   "base": [
+    0.29569980462568246,
+    0.30699931892751636,
+    0.29569980462568246
+   ],
+   "metallic": 0.92,
+   "roughness": 0.26,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "hose_blue": {
+   "base": [
+    0.033104766570885055,
+    0.06838485415816624,
+    0.1192801876221121
+   ],
+   "metallic": 0.58,
+   "roughness": 0.46,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "hull_patina": {
+   "base": [
+    0.01960664851623822,
+    0.06372379528489175,
+    0.05087608817155679
+   ],
+   "metallic": 0.42,
+   "roughness": 0.58,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "hull_rim": {
+   "base": [
+    0.039681909478526005,
+    0.10048150993772331,
+    0.07828831963873101
+   ],
+   "metallic": 0.45,
+   "roughness": 0.52,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "verdigris": {
+   "base": [
+    0.05925352111727415,
+    0.16264719366814206,
+    0.1192801876221121
+   ],
+   "metallic": 0.45,
+   "roughness": 0.6,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "belly_dark": {
+   "base": [
+    0.00598105957261676,
+    0.010816382958706206,
+    0.00926431084760073
+   ],
+   "metallic": 0.55,
+   "roughness": 0.55,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "deck_slat": {
+   "base": [
+    0.027211780951381357,
+    0.033104766570885055,
+    0.036306484118193906
+   ],
+   "metallic": 0.82,
+   "roughness": 0.42,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "fan_metal": {
+   "base": [
+    0.01532520332062848,
+    0.011645430905844125,
+    0.01341174889765847
+   ],
+   "metallic": 0.64,
+   "roughness": 0.58,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "fan_edge": {
+   "base": [
+    0.01960664851623822,
+    0.01341174889765847,
+    0.01341174889765847
+   ],
+   "metallic": 0.72,
+   "roughness": 0.48,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "fan_rib": {
+   "base": [
+    0.0432336359153358,
+    0.030074104146591292,
+    0.027211780951381357
+   ],
+   "metallic": 0.74,
+   "roughness": 0.46,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "hub_steel": {
+   "base": [
+    0.01960664851623822,
+    0.030074104146591292,
+    0.027211780951381357
+   ],
+   "metallic": 0.82,
+   "roughness": 0.38,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "knee_metal": {
+   "base": [
+    0.01341174889765847,
+    0.010022825574869039,
+    0.008540382112116999
+   ],
+   "metallic": 0.8,
+   "roughness": 0.4,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "bronze_leg": {
+   "base": [
+    0.0835351274258047,
+    0.033104766570885055,
+    0.017389102368488736
+   ],
+   "metallic": 0.86,
+   "roughness": 0.36,
+   "emission": null,
+   "em_strength": 0.0
+  },
+  "foot_rust": {
+   "base": [
+    0.0432336359153358,
+    0.021980947079887205,
+    0.010022825574869039
+   ],
+   "metallic": 0.65,
+   "roughness": 0.55,
+   "emission": null,
+   "em_strength": 0.0
+  }
+ },
+ "stack_tops_blender": {
+  "stackA": [
+   4.6,
+   0.44,
+   16.46
+  ],
+  "stackC": [
+   6.16,
+   0.76,
+   14.96
+  ],
+  "stackB": [
+   5.4,
+   1.15,
+   13.74
+  ],
+  "stack0": [
+   3.04,
+   0.02,
+   15.64
+  ]
+ }
+}

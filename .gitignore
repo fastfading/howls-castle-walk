@@ -1,0 +1,12 @@
+node_modules/
+dist/
+release/
+reports/
+references/
+scripts/
+blender/
+public/
+screenshots/
+howls-castle-*.html
+*.log
+.DS_Store
