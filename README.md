@@ -4,7 +4,13 @@
 粉紫晨雾散开成湛蓝晴空，镜头左摇推近后跟随，城堡迈着四条等长活塞腿走过草甸、烟囱冒着浓烟、顶部旗帜迎风飘动；
 远处是雪山、迷雾与蓝调针叶林，近处是木屋、羊群、山腰小屋、野花与虚化前景。
 
-> **在线体验**：见本仓库主页 **About** 中的 Demo 链接（GitHub Pages）。
+> **在线体验**：直接打开本仓库主页 **About** 中的 Demo 链接（GitHub Pages 静态页，打开即看实时 3D 场景；微信内首次触摸/点击后原版配乐解锁播放）。
+
+## 线上实测
+
+| 桌面浏览器（1280×720） | 手机竖屏（自动切轻量档） |
+| --- | --- |
+| ![online desktop](docs/online_screenshot.jpg) | ![online mobile](docs/online_mobile.jpg) |
 
 ![cover](docs/cover.jpg)
 
