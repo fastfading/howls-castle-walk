@@ -136,8 +136,10 @@ export function createTerrain(scene, quality = 'high') {
   for (let i = 0; i <= 164; i++) {
     const u = i / 164 * 2 - 1; // -1..1
     const s = Math.sign(u) * Math.pow(Math.abs(u), 1.22);
-    xs.push(lerp(2, 2 + s * 112, 1));
+    xs.push(lerp(2, 2 + s * 112, 1)); // -110 .. 114 (main meadow)
   }
+  // extra columns further right so the jump stage (x≈66..128) sits on continuous ground reaching the horizon
+  for (let i = 1; i <= 34; i++) xs.push(lerp(114, 250, Math.pow(i / 34, 1.6)));
   for (let j = 0; j <= 164; j++) {
     const v = j / 164;
     // z from -150 .. 86, denser around -15..30
@@ -146,6 +148,8 @@ export function createTerrain(scene, quality = 'high') {
     else z = lerp(30, 86, (v - 0.72) / 0.28);
     zs.push(z);
   }
+  // extra rows in front (z 86..150) so wide/portrait framings of the jump stage never see past the ground edge
+  for (let j = 1; j <= 18; j++) zs.push(lerp(86, 150, Math.pow(j / 18, 1.3)));
   const nx = xs.length, nz = zs.length;
   const pos = new Float32Array(nx * nz * 3);
   const col = new Float32Array(nx * nz * 3);

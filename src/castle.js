@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { patinaStdMat, bakedMat, SHARED_TOON, spriteMat } from './materials.js';
 import { clamp, lerp, smoothstep, mulberry32, TAU, makeCanvasTexture } from './utils.js';
+import { JUMP, jumpPose } from './jump.js';
 
 // ---------------------------------------------------------------------------
 //  Rig: every leg is an IDENTICAL instance (mirrored) of one canonical piston leg template.
@@ -425,7 +426,7 @@ export class Castle {
     const convertMaterial = (srcMat) => {
       const name = (srcMat.name || '').replace(/\.\d+$/, '');
       let mat = cache.get(name);
-      if (!mat) { mat = makeCastleMat(name, srcMat); cache.set(name, mat); }
+      if (!mat) { mat = makeCastleMat(name, srcMat); mat.name = name; cache.set(name, mat); }
       return mat;
     };
     const cleanGeo = (geo) => {
@@ -437,6 +438,7 @@ export class Castle {
       if (Array.isArray(mesh.material)) mesh.material = mesh.material.map(convertMaterial);
       else mesh.material = convertMaterial(mesh.material);
       const nm = mesh.material && mesh.material.name ? mesh.material.name : '';
+      mesh.userData.matName = nm;
       const isEm = !!EMISSIVE[nm];
       mesh.castShadow = !isEm; mesh.receiveShadow = !isEm;
       mesh.layers.set(0);
@@ -447,6 +449,72 @@ export class Castle {
     const staticNode = gltf.scene.getObjectByName('castle_static');
     gltf.scene.updateMatrixWorld(true);
     staticNode.traverse(o => { if (o.isMesh) convertMesh(o); });
+
+    // ---- pull the tail fan and the small hanging lantern out of the merged static mesh so they can move ----
+    // (triangles are partitioned from each material primitive; extracted vertices are re-centred on their pivot)
+    const extractFromMesh = (srcMesh, predicate, pivot, name) => {
+      const geo = srcMesh.geometry;
+      const pos = geo.getAttribute('position'), nrm = geo.getAttribute('normal'), col = geo.getAttribute('color');
+      const idx = geo.index ? geo.index.array : null;
+      const nIdx = idx ? idx.length : pos.count;
+      const kept = [], taken = [];
+      for (let t = 0; t < nIdx; t += 3) {
+        const a = idx ? idx[t] : t, b = idx ? idx[t + 1] : t + 1, d = idx ? idx[t + 2] : t + 2;
+        const cx = (pos.getX(a) + pos.getX(b) + pos.getX(d)) / 3;
+        const cy = (pos.getY(a) + pos.getY(b) + pos.getY(d)) / 3;
+        const cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(d)) / 3;
+        if (predicate(cx, cy, cz)) taken.push(a, b, d); else kept.push(a, b, d);
+      }
+      if (!taken.length) return null;
+      geo.setIndex(kept.length ? new THREE.BufferAttribute(new Uint32Array(kept), 1) : null);
+      const remap = new Map(), order = [];
+      for (const oi of taken) if (!remap.has(oi)) { remap.set(oi, order.length); order.push(oi); }
+      const n = order.length;
+      const p2 = new Float32Array(n * 3), n2 = new Float32Array(n * 3), c2 = col ? new Float32Array(n * 3) : null;
+      for (let i = 0; i < n; i++) {
+        const oi = order[i];
+        p2[i * 3] = pos.getX(oi) - pivot.x; p2[i * 3 + 1] = pos.getY(oi) - pivot.y; p2[i * 3 + 2] = pos.getZ(oi) - pivot.z;
+        n2[i * 3] = nrm.getX(oi); n2[i * 3 + 1] = nrm.getY(oi); n2[i * 3 + 2] = nrm.getZ(oi);
+        if (c2) { c2[i * 3] = col.getX(oi); c2[i * 3 + 1] = col.getY(oi); c2[i * 3 + 2] = col.getZ(oi); }
+      }
+      const g2 = new THREE.BufferGeometry();
+      g2.setAttribute('position', new THREE.BufferAttribute(p2, 3));
+      g2.setAttribute('normal', new THREE.BufferAttribute(n2, 3));
+      if (c2) g2.setAttribute('color', new THREE.BufferAttribute(c2, 3));
+      g2.setIndex(new THREE.BufferAttribute(new Uint32Array(taken.length), 1));
+      const ia = g2.index.array;
+      for (let i = 0; i < taken.length; i++) ia[i] = remap.get(taken[i]);
+      g2.computeBoundingSphere();
+      const m2 = new THREE.Mesh(g2, srcMesh.material);
+      m2.name = name; m2.userData.matName = srcMesh.userData.matName;
+      m2.castShadow = srcMesh.castShadow; m2.receiveShadow = srcMesh.receiveShadow; m2.layers.set(0);
+      return m2;
+    };
+    const byMat = new Map();
+    staticNode.traverse(o => { if (o.isMesh) { const nm = o.userData.matName; if (nm) { if (!byMat.has(nm)) byMat.set(nm, []); byMat.get(nm).push(o); } } });
+    // tail fan (spins slowly about the hub axis Z at (5.16, 6.96, 0))
+    const FAN_PIVOT = new THREE.Vector3(5.16, 6.96, 0.0);
+    const fanGroup = new THREE.Group(); fanGroup.name = 'fan_spin'; fanGroup.position.copy(FAN_PIVOT); staticNode.add(fanGroup);
+    for (const nm of ['fan_metal', 'fan_edge', 'fan_rib']) {
+      for (const src of (byMat.get(nm) || [])) {
+        const m2 = extractFromMesh(src, () => true, FAN_PIVOT, 'fan_' + nm);
+        if (m2) { fanGroup.add(m2); src.visible = false; }
+      }
+    }
+    for (const src of (byMat.get('hub_steel') || [])) {
+      const m2 = extractFromMesh(src, (x, y, z) => Math.abs(x - FAN_PIVOT.x) < 0.56 && Math.abs(y - FAN_PIVOT.y) < 0.56 && Math.abs(z) < 0.56, FAN_PIVOT, 'fan_hub');
+      if (m2) fanGroup.add(m2); // other hub_steel parts stay static
+    }
+    // small hanging lantern + chain on the front-left crane (swings about its hook at (-6.55, 8.06, 4.25))
+    const LAMP_PIVOT = new THREE.Vector3(-6.55, 8.06, 4.25);
+    const lampGroup = new THREE.Group(); lampGroup.name = 'lantern_swing'; lampGroup.position.copy(LAMP_PIVOT); staticNode.add(lampGroup);
+    const inLamp = (x, y, z) => x > -6.82 && x < -6.28 && y > 7.22 && y < 8.05 && z > 4.02 && z < 4.48;
+    for (const nm of ['glass_lantern', 'iron_dark', 'brass_dark']) {
+      for (const src of (byMat.get(nm) || [])) {
+        const m2 = extractFromMesh(src, inLamp, LAMP_PIVOT, 'lantern_' + nm);
+        if (m2) lampGroup.add(m2);
+      }
+    }
     staticNode.position.set(0, -7.2, 0);
     staticNode.quaternion.identity();
     bodySway.add(staticNode);
@@ -510,10 +578,38 @@ export class Castle {
 
     const castle = new Castle(root, bodySway, staticNode, legs, null, scene);
     castle.materials = cache;
+    castle.fan = fanGroup; castle.lamp = lampGroup;
     castle.setShotTime(0, 0);
     root.updateMatrixWorld(true);
     castle.smoke = new CastleSmoke(root, scene, quality);
     return castle;
+  }
+
+  // analytic two-bone IK for one leg. (tx, ty, tz) is the foot target in root space (unscaled, relative to root origin)
+  _solveLeg(leg, tx, ty, tz, pitch) {
+    const t3 = leg.tmp, hip = leg.hip;
+    const ft = t3.ft.set((tx - hip[0]) * leg.sx, (ty - hip[1]) / this.legSy, (tz - hip[2]) * leg.sz);
+    const qf = t3.q3.setFromAxisAngle(_AXIS_Z, pitch);
+    const At = t3.At.copy(leg.restAF).applyQuaternion(qf).add(ft);
+    const dvec = t3.dir.copy(At);
+    let d = dvec.length();
+    const l1 = leg.l1, l2 = leg.l2;
+    const dmax = l1 + l2 - 0.006, dmin = Math.abs(l1 - l2) + 0.006;
+    if (d > dmax) { d = dmax; At.copy(dvec).multiplyScalar(d / dvec.length()); } else if (d < dmin) { d = dmin; At.copy(dvec).multiplyScalar(d / dvec.length()); }
+    const dir = dvec.copy(At).normalize();
+    const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+    const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+    const poleH = leg.pole;
+    const perp = t3.perp.copy(poleH).addScaledVector(dir, -poleH.dot(dir));
+    if (perp.lengthSq() < 1e-6) perp.set(0, 0, 1); else perp.normalize();
+    const Kt = t3.K.copy(dir).multiplyScalar(a).addScaledVector(perp, h);
+    leg.thigh.position.set(0, 0, 0);
+    leg.thigh.quaternion.copy(t3.q1.setFromUnitVectors(leg.restHK, Kt.clone().normalize()));
+    leg.shin.position.copy(Kt);
+    const ankleDir = t3.knee.copy(At).sub(Kt).normalize();
+    leg.shin.quaternion.copy(t3.q1.setFromUnitVectors(leg.restKA, ankleDir));
+    leg.foot.position.copy(ft);
+    leg.foot.quaternion.copy(qf);
   }
 
   setShotTime(t, elapsed = 0) {
@@ -523,7 +619,8 @@ export class Castle {
     const cyc = t / T;
     // heavy walker body: two gentle dips per stride (one per diagonal step), slow lateral weight shift once per stride
     const bob = 0.065 * Math.sin(TAU * 2 * cyc + 0.5) - 0.012;
-    this.root.position.set(rx, bodyY + bob, 0);
+    const rootY = bodyY + bob;
+    this.root.position.set(rx, rootY, 0);
     this.root.rotation.set(0, 0, 0);
     this.bodySway.rotation.x = 0.014 * Math.sin(TAU * cyc + 0.4) + 0.004 * Math.sin(elapsed * 0.6);
     this.bodySway.rotation.z = 0.010 * Math.sin(TAU * cyc + 1.2) + 0.003 * Math.sin(elapsed * 0.8);
@@ -531,7 +628,7 @@ export class Castle {
     this.bodySway.position.y = 7.2 + 0.016 * Math.sin(TAU * 2 * cyc + 0.2);
 
     for (const leg of this.legs) {
-      const F0 = leg.F0, t3 = leg.tmp;
+      const hip = leg.hip;
       const ph = (((cyc + leg.phase) % 1) + 1) % 1;
       let dx, lift, pitch;
       if (ph < D) {
@@ -545,43 +642,71 @@ export class Castle {
         lift = 0.66 * Math.pow(Math.sin(Math.PI * p), 0.9);
         pitch = -0.12 * Math.sin(Math.PI * p);
       }
-      // leg-local target: leg hangs straight down from its hip anchor; left legs are mirrored in X (sx = -1)
-      const hip = leg.hip;
-      const ft = t3.ft.set(leg.sx * dx, (FOOT_REST_Y + lift - (bodyY + bob) - hip[1]) / this.legSy, 0);
-      const qf = t3.q3.setFromAxisAngle(_AXIS_Z, pitch);
-      const At = t3.At.copy(leg.restAF).applyQuaternion(qf).add(ft);
-      // analytic two-bone IK from the hip (origin) to the ankle target
-      const dvec = t3.dir.copy(At);
-      let d = dvec.length();
-      const l1 = leg.l1, l2 = leg.l2;
-      const dmax = l1 + l2 - 0.006, dmin = Math.abs(l1 - l2) + 0.006;
-      if (d > dmax) { d = dmax; At.copy(dvec).multiplyScalar(d / dvec.length()); } else if (d < dmin) { d = dmin; At.copy(dvec).multiplyScalar(d / dvec.length()); }
-      const dir = dvec.copy(At).normalize();
-      const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
-      const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
-      const poleH = leg.pole;
-      const perp = t3.perp.copy(poleH).addScaledVector(dir, -poleH.dot(dir));
-      if (perp.lengthSq() < 1e-6) perp.set(0, 0, 1); else perp.normalize();
-      const Kt = t3.K.copy(dir).multiplyScalar(a).addScaledVector(perp, h);
-      leg.thigh.position.set(0, 0, 0);
-      leg.thigh.quaternion.copy(t3.q1.setFromUnitVectors(leg.restHK, Kt.clone().normalize()));
-      leg.shin.position.copy(Kt);
-      const ankleDir = t3.knee.copy(At).sub(Kt).normalize();
-      leg.shin.quaternion.copy(t3.q1.setFromUnitVectors(leg.restKA, ankleDir));
-      leg.foot.position.copy(ft);
-      leg.foot.quaternion.copy(qf);
-      void F0;
+      this._solveLeg(leg, hip[0] + dx, FOOT_REST_Y + lift - rootY, hip[2], pitch);
     }
     this.root.updateMatrixWorld(true);
   }
 
-  update(t, elapsed, dt, shotTime) {
-    const jump = this._smokeT !== undefined && Math.abs(t - this._smokeT) > 0.5;
-    this._smokeT = t;
-    this.setShotTime(t, elapsed);
+  // scene 2 pose: crouch -> leap over the gorge -> land -> recover (mirrors reference 30–38 s)
+  setJumpPose(lt, elapsed = 0) {
+    const J = JUMP;
+    const pose = jumpPose(lt);
+    const rootZ = J.STAGE_Z;
+    this.root.position.set(pose.x, pose.y, rootZ);
+    this.root.rotation.set(0, 0, 0);
+    this.bodySway.rotation.set(pose.leanX, pose.yaw, pose.leanZ);
+    this.bodySway.position.y = 7.2 + pose.swayY;
+    const fyFull = FOOT_REST_Y - this.bodyY; // root-space foot height with legs fully extended (-1.2)
+    for (const leg of this.legs) {
+      const hip = leg.hip;
+      let tx, ty, tz, pitch;
+      if (!pose.air) {
+        const onA = lt < J.T_TAKEOFF;
+        const gx = onA ? J.XA : J.XB, topY = onA ? J.TOP_A : J.TOP_B;
+        // feet stay planted on the cliff top while the body crouches / absorbs the landing
+        tx = gx + hip[0] - pose.x;
+        ty = (topY + FOOT_REST_Y) - pose.y;
+        tz = hip[2];
+        pitch = 0;
+      } else {
+        const s = pose.s, front = leg.sz > 0;
+        // front legs tuck first, rear legs trail slightly; all extend again to meet the ground
+        const lag = (front ? 0.0 : 0.055) + (leg.sx > 0 ? 0.025 : 0.0);
+        const tuck = smoothstep(0.015 + lag, 0.24 + lag, s) * (1 - smoothstep(0.58 + lag * 0.6, 0.92, s));
+        const wave = Math.sin(Math.PI * s * 2.0 + (leg.sx > 0 ? 0.6 : -0.4)) * smoothstep(0.10, 0.30, s) * (1 - smoothstep(0.75, 0.95, s));
+        const lift = (front ? 1.12 : 0.82) * tuck + 0.05 * wave;
+        const back = (front ? -0.60 : -0.28) * tuck;
+        tx = hip[0] + back;
+        ty = fyFull + lift;
+        tz = hip[2] + leg.sz * 0.26 * tuck;
+        pitch = -(front ? 0.30 : 0.18) * tuck;
+      }
+      this._solveLeg(leg, tx, ty, tz, pitch);
+    }
+    this.root.updateMatrixWorld(true);
+    this._lampBoost = pose.boost;
+  }
+
+  update(t, elapsed, dt, shotTime, opts) {
+    const kind = opts && opts.scene === 'jump' ? 'jump' : 'walk';
+    const kindChanged = this._smokeKind !== kind;
+    const jump = !!(opts && opts.resetSmoke) || kindChanged || (this._smokeT !== undefined && Math.abs(t - this._smokeT) > 0.5);
+    this._smokeT = t; this._smokeKind = kind;
+    this._lampBoost = 1;
+    if (kind === 'jump') this.setJumpPose(opts.lt, elapsed);
+    else this.setShotTime(t, elapsed);
     if (jump && this.smoke) this.smoke.warm();
     this.smoke.update(dt);
     SHARED_TOON.uTime.value = elapsed;
+    // tail fan on the front-right: slow continuous rotation about its hub
+    if (this.fan) this.fan.rotation.z = -elapsed * 0.52;
+    // hanging lantern at the front-left: gentle gravity pendulum sway (+ brief swing impulse on take-off / landing)
+    if (this.lamp) {
+      const boost = this._lampBoost || 1, w = 2.45;
+      this.lamp.rotation.z = (Math.sin(w * elapsed) * 0.105 + Math.sin(w * 1.9 * elapsed + 1.1) * 0.032) * boost;
+      this.lamp.rotation.x = (Math.sin(w * 0.83 * elapsed + 0.6) * 0.045 + Math.sin(w * 1.55 * elapsed + 2.0) * 0.015) * boost;
+      this.lamp.rotation.y = Math.sin(w * 1.2 * elapsed + 0.3) * 0.03 * boost;
+    }
     const flick = 0.95 + 0.04 * Math.sin(elapsed * 5.3) + 0.03 * Math.sin(elapsed * 8.7 + 1.2);
     for (const [name, mat] of this.materials) {
       const em = EMISSIVE[name];

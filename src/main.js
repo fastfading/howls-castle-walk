@@ -6,6 +6,7 @@ import { createForest, createMeadow } from './flora.js';
 import { createMountains, updateMountains } from './mountains.js';
 import { createVillage } from './village.js';
 import { Castle } from './castle.js';
+import { createJumpStage, JUMP } from './jump.js';
 import { MusicEngine } from './audio.js';
 import { SHARED_TOON } from './materials.js';
 import { clamp, lerp, smoothstep, smoother, easeInOut, TAU } from './utils.js';
@@ -45,7 +46,7 @@ scene.add(sun);
 const fill = new THREE.DirectionalLight('#cfe0ff', 0.25);
 fill.position.set(38, 26, 44); scene.add(fill);
 
-let sky, terrain, pond, mountains, village, castle, post, music, envMaps = null;
+let sky, terrain, pond, mountains, village, castle, post, music, envMaps = null, jumpStage = null;
 
 // ---------------- procedural PBR environment maps (dawn pastel + clear alpine daylight) ----------------
 function makeEnvTexture(renderer, zenith, mid, horizon, ground, sunCol) {
@@ -92,12 +93,59 @@ const state = {
   autoLoop: !stillParam,
   capture: false,
 };
-// 44 s loop = 10 s Blender-style push-in storyboard + 34 s of steady walking across the flat meadow
-// (the castle walks 30.8 m / about 52 footfalls before a gentle cream fade resets the loop)
-const SHOT_LEN = 44.0;
+// 55 s loop = scene 1 (44 s: 10 s push-in storyboard + 34 s steady meadow walk, 30.8 m / ~52 footfalls)
+//            → white flash → scene 2 (11 s: the castle leaps across a rocky gorge, like the reference 30–38 s)
+//            → white flash → loop
+const SHOT_LEN = JUMP.S1;               // 44.0 s first segment
+const JUMP_LEN = JUMP.LEN;              // 11.0 s jump segment
+const TOTAL_LEN = SHOT_LEN + JUMP_LEN;  // 55.0 s
 const STORY_LEN = 10.0;
 const WALK_V = 0.70, CASTLE_CX0 = 6.91; // root x0 (6.65) + castle geometry centre (0.26)
 const BASE_TAN = Math.tan(THREE.MathUtils.degToRad(17));
+const FLASH_RISE = 0.28, FLASH_FALL = 0.62;
+
+// master timeline: scene 1 (meadow walk) / scene 2 (gorge jump) with a white flash at both cuts
+function timelineAt(t) {
+  const tt = ((t % TOTAL_LEN) + TOTAL_LEN) % TOTAL_LEN;
+  const scene = tt < SHOT_LEN ? 1 : 2;
+  const lt = scene === 2 ? tt - SHOT_LEN : 0;
+  let flash;
+  if (scene === 1) flash = Math.max(smoothstep(SHOT_LEN - FLASH_RISE, SHOT_LEN, tt), tt < FLASH_FALL ? 1 - smoothstep(0, FLASH_FALL, tt) : 0);
+  else flash = Math.max(1 - smoothstep(SHOT_LEN, SHOT_LEN + FLASH_FALL, tt), smoothstep(TOTAL_LEN - FLASH_RISE, TOTAL_LEN, tt));
+  let cover = flash, fadeColor = '#ffffff';
+  if (scene === 1) {
+    const creamCover = 1 - smoothstep(0, 1.2, tt);   // gentle cream fade-in at the very start of the loop
+    if (creamCover > flash) { cover = creamCover; fadeColor = '#f6efe3'; }
+  }
+  return { tt, scene, lt, shotT: scene === 1 ? tt : 0, skyT: scene === 1 ? tt : 12.0, flash, fade: 1 - cover, fadeColor };
+}
+
+// scene 2 camera: wide side view of both cliffs; gentle pan following the jump, 16:9 framing widened for narrow screens
+const JUMP_CAM = { D: 68.0, cy: 16.2, tz: 15.6, x0: 89.1, x1: 105.0 };
+function computeJumpCam(lt) {
+  const J = JUMP;
+  const pan = smoother(clamp((lt - 1.2) / 6.6));
+  const s = clamp((lt - J.T_TAKEOFF) / (J.T_LAND - J.T_TAKEOFF));
+  const arc = lt >= J.T_TAKEOFF && lt < J.T_LAND ? 4 * s * (1 - s) : 0;
+  const cx = lerp(JUMP_CAM.x0, JUMP_CAM.x1, pan);
+  const tz = JUMP_CAM.tz + 0.9 * arc;
+  _basePos.set(cx, JUMP_CAM.cy + 0.25 * arc, J.STAGE_Z + JUMP_CAM.D);
+  _baseTgt.set(cx, tz, J.STAGE_Z);
+  let fov = 34;
+  const aspect = camera.aspect;
+  if (aspect < 16 / 9) {
+    const covAspect = Math.min(aspect, 16 / 9);
+    fov = Math.min(46, 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(17)) * (16 / 9) / covAspect) * 180 / Math.PI);
+    if (aspect < 1.2) {
+      const k = clamp((1.2 - aspect) / 0.6);
+      fov = lerp(fov, 52, k);
+      const off = _basePos.clone().sub(_baseTgt).multiplyScalar(lerp(1.0, 1.08, k));
+      _basePos.copy(_baseTgt).add(off);
+      _baseTgt.y -= 1.2 * k;
+    }
+  }
+  if (Math.abs(camera.fov - fov) > 1e-4) { camera.fov = fov; camera.updateProjectionMatrix(); }
+}
 
 // ---------------- timeline camera (Blender film framing: 42 mm-equivalent distances mapped to the 34° web camera) ----------------
 const _basePos = new THREE.Vector3(), _baseTgt = new THREE.Vector3();
@@ -139,11 +187,11 @@ function computeBaseCam(shotT) {
   }
   if (Math.abs(camera.fov - fov) > 1e-4) { camera.fov = fov; camera.updateProjectionMatrix(); }
 }
-function updateCamera() {
+function updateCamera(tl) {
   const o = state.orbit;
   // smooth orbit easing
   o.yaw += (o.targetYaw - o.yaw) * 0.12; o.pitch += (o.targetPitch - o.pitch) * 0.12; o.zoom += (o.targetZoom - o.zoom) * 0.12;
-  computeBaseCam(state.shotT);
+  if (tl.scene === 2) computeJumpCam(tl.lt); else computeBaseCam(tl.shotT);
   const off = _basePos.clone().sub(_baseTgt);
   const zoom = o.zoom;
   // scale around target
@@ -157,7 +205,8 @@ function updateCamera() {
   off.applyQuaternion(qp);
   camera.position.copy(_baseTgt).add(off);
   camera.lookAt(_baseTgt);
-  if (bokeh) bokeh.update(state.elapsed, camera.aspect);
+  // the blurred foreground flowers belong to the meadow shot only
+  if (bokeh) { bokeh.group.visible = tl.scene === 1; if (tl.scene === 1) bokeh.update(state.elapsed, camera.aspect); }
 }
 
 // ---------------- world init ----------------
@@ -191,6 +240,7 @@ async function init() {
     window.__CASTLE_GLB_BASE64__ = null;
   }
   castle = await Castle.load(scene, castleInput, quality);
+  jumpStage = createJumpStage(scene, quality);
 
   post = new PostPipeline(renderer, scene, camera, { quality });
   post.setSize(window.innerWidth, window.innerHeight, dpr);
@@ -254,12 +304,12 @@ function setupInput() {
     if (e.code === 'Space') { e.preventDefault(); togglePause(); }
     else if (e.key === 'r' || e.key === 'R') { state.shotT = 0; state.cycleT = 0; resetOrbit(); }
     else if (e.key === 'm' || e.key === 'M') { if (music) music.toggle(); }
-    else if (e.key === 'ArrowRight') { state.paused = true; state.shotT = Math.min(SHOT_LEN, state.shotT + 0.5); }
-    else if (e.key === 'ArrowLeft') { state.paused = true; state.shotT = Math.max(0, state.shotT - 0.5); }
+    else if (e.key === 'ArrowRight') { state.paused = true; state.shotT = Math.min(TOTAL_LEN, state.shotT + 0.5); state.cycleT = state.shotT; }
+    else if (e.key === 'ArrowLeft') { state.paused = true; state.shotT = Math.max(0, state.shotT - 0.5); state.cycleT = state.shotT; }
   });
 }
 function resetOrbit() { state.orbit.targetYaw = 0; state.orbit.targetPitch = 0; state.orbit.targetZoom = 1; }
-function togglePause() { state.paused = !state.paused; if (!state.paused && state.cycleT >= SHOT_LEN) state.cycleT = 0; }
+function togglePause() { state.paused = !state.paused; if (!state.paused && state.cycleT >= TOTAL_LEN) state.cycleT = 0; }
 
 // ---------------- per-frame ----------------
 let lastNow = performance.now(), fpsAcc = 0, fpsFrames = 0, fpsLast = performance.now();
@@ -273,18 +323,21 @@ function step(dt, now = performance.now()) {
   if (state.elapsed === 0 && state.shotT === 0) lastNow = now;
   const animDt = state.paused ? 0 : dt;
   state.elapsed += animDt;
+  let stageReset = false;
   if (state.autoLoop && !state.paused) {
     state.cycleT += dt;
-    if (state.cycleT >= SHOT_LEN) state.cycleT -= SHOT_LEN;
+    if (state.cycleT >= TOTAL_LEN) { state.cycleT -= TOTAL_LEN; stageReset = true; }
     state.shotT = state.cycleT;
-    state.fade = smoothstep(0, 1.2, state.cycleT) * (1 - smoothstep(SHOT_LEN - 1.9, SHOT_LEN, state.cycleT));
+  } else if (fixedT !== null && !state.paused) {
+    state.shotT = fixedT; state.cycleT = fixedT;
   } else {
-    state.fade = 1;
-    if (fixedT !== null && !state.paused) state.shotT = fixedT;
+    state.cycleT = state.shotT;
   }
-  const shotT = clamp(state.shotT, 0, SHOT_LEN);
-  // sky + light state
-  const ls = sky.update(shotT, state.elapsed, dt);
+  const tl = timelineAt(state.shotT);
+  if (state._scene !== tl.scene) { stageReset = true; state._scene = tl.scene; }
+  state.fade = tl.fade;
+  // sky + light state (scene 2 is full clear alpine daylight)
+  const ls = sky.update(tl.skyT, state.elapsed, dt);
   hemi.color.copy(ls.hemiSky); hemi.groundColor.copy(ls.hemiGround); hemi.intensity = ls.hemiIntensity;
   sun.color.copy(ls.sunColor); sun.intensity = ls.sunIntensity;
   fill.intensity = ls.fillIntensity;
@@ -292,22 +345,30 @@ function step(dt, now = performance.now()) {
   scene.environmentIntensity = ls.envIntensity;
   SHARED_TOON.uSunDir.value.copy(ls.sunDir);
   scene.fog.color.copy(ls.fogColor); scene.fog.near = ls.fogNear; scene.fog.far = ls.fogFar;
-  // shadow frustum follows the stage (house + walking castle)
-  const stageX = lerp(castle.root.position.x, HOUSE.x, 0.42);
-  sunTarget.position.set(stageX, 1.5, 2.0);
-  sun.position.set(stageX + ls.sunDir.x * 95, 1.5 + ls.sunDir.y * 95, 2.0 + ls.sunDir.z * 95);
+  // shadow frustum follows the active stage (meadow/house in scene 1, the gorge cliffs in scene 2)
+  if (tl.scene === 1) {
+    const stageX = lerp(castle.root.position.x, HOUSE.x, 0.42);
+    sunTarget.position.set(stageX, 1.5, 2.0);
+    sun.position.set(stageX + ls.sunDir.x * 95, 1.5 + ls.sunDir.y * 95, 2.0 + ls.sunDir.z * 95);
+  } else {
+    const stageX = castle.root.position.x;
+    sunTarget.position.set(stageX, 16.0, JUMP.STAGE_Z + 2.0);
+    sun.position.set(stageX + ls.sunDir.x * 95, 16.0 + ls.sunDir.y * 95, JUMP.STAGE_Z + 2.0 + ls.sunDir.z * 95);
+  }
   sunTarget.updateMatrixWorld();
-  // castle + smoke
-  castle.update(shotT, state.elapsed, dt, shotT);
+  // castle + smoke + jump stage
+  if (tl.scene === 2) castle.update(SHOT_LEN + tl.lt, state.elapsed, dt, tl.lt, { scene: 'jump', lt: tl.lt, resetSmoke: stageReset });
+  else castle.update(tl.shotT, state.elapsed, dt, tl.shotT, { scene: 'walk', resetSmoke: stageReset });
+  if (jumpStage) jumpStage.update(tl.lt, tl.scene === 2);
   village.update(dt, state.elapsed, ls.clear);
   updateMountains(mountains, ls.clear, state.elapsed, camera);
   pond.mat.uniforms.uClear.value = ls.clear;
   SHARED_TOON.uPatinaGlobal.value = 1.0;
-  updateCamera();
+  updateCamera(tl);
 
   // post state
   post.render(state.elapsed, {
-    clear: ls.clear, fade: state.fade, fadeColor: '#f6efe3',
+    clear: ls.clear, fade: state.fade, fadeColor: tl.fadeColor,
     exposure: lerp(0.9, 0.83, ls.clear), bloomThreshold: lerp(0.92, 0.98, ls.clear), bloomStrength: lerp(0.18, 0.22, ls.clear),
     vignette: 0.16, grain: 0.012,
   });
@@ -323,8 +384,8 @@ function step(dt, now = performance.now()) {
 // ---------------- debug API ----------------
 window.__howl = {
   ready: false,
-  get state() { return { ready: state.ready, paused: state.paused, shotT: state.shotT, elapsed: state.elapsed, clear: sky?.clear ?? 0, fade: state.fade, orbit: { ...state.orbit }, stats: { ...state.stats }, quality }; },
-  setShot(t) { state.autoLoop = false; state.paused = true; state.shotT = t; state.cycleT = t; state.fade = 1; },
+  get state() { const tl = timelineAt(state.shotT); return { ready: state.ready, paused: state.paused, shotT: state.shotT, elapsed: state.elapsed, clear: sky?.clear ?? 0, fade: state.fade, scene: tl.scene, lt: +tl.lt.toFixed(2), flash: +tl.flash.toFixed(2), fanAngle: castle?.fan ? castle.fan.rotation.z : 0, lampAngle: castle?.lamp ? castle.lamp.rotation.z : 0, orbit: { ...state.orbit }, stats: { ...state.stats }, quality }; },
+  setShot(t) { state.autoLoop = false; state.paused = true; state.shotT = t; state.cycleT = t; },
   play() { state.autoLoop = true; state.paused = false; },
   pause() { state.paused = true; },
   replay() { state.autoLoop = true; state.paused = false; state.cycleT = 0; state.shotT = 0; },
@@ -332,9 +393,9 @@ window.__howl = {
   resetOrbit,
   stepOnce(dt = 1 / 60) { step(dt, performance.now()); },
   // deterministic offline frame rendering for video capture (advances everything by a fixed 1/30 s step)
-  captureFrame(t) { state.capture = true; state.autoLoop = false; state.paused = true; state.shotT = t; state.cycleT = t; state.elapsed = t; state.fade = 1; step(1 / 30, performance.now()); },
+  captureFrame(t) { state.capture = true; state.autoLoop = false; state.paused = true; state.shotT = t; state.cycleT = t; state.elapsed = t; step(1 / 30, performance.now()); },
   endCapture() { state.capture = false; },
-  get renderer() { return renderer; }, get scene() { return scene; }, get camera() { return camera; }, get castle() { return castle; }, get music() { return music; }, get village() { return village; }, get sky() { return sky; }, get post() { return post; },
+  get renderer() { return renderer; }, get scene() { return scene; }, get camera() { return camera; }, get castle() { return castle; }, get music() { return music; }, get village() { return village; }, get sky() { return sky; }, get post() { return post; }, get jumpStage() { return jumpStage; },
 };
 
 init().catch((err) => {
