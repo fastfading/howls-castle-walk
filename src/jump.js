@@ -4,23 +4,37 @@ import { terrainHeight } from './terrain.js';
 import { SHARED_TOON, vertexColorToonMat, TOON_RAMP_SOFT, GLSL_NOISE } from './materials.js';
 
 // ---------------------------------------------------------------------------
-//  Second stage (after the white flash): the castle crouches, leaps across a rocky gorge
-//  (mirroring the reference 30–38 s jump) onto the next grassy cliff, lands and recovers.
-//  All coordinates are world-space; the castle root lives on the plane z = STAGE_Z.
+//  Second stage (after the white flash): the castle walks in on the right cliff, plants its feet,
+//  crouches, leaps LEFT across the rocky gorge (mirroring the reference 30–38 s jump), lands on the
+//  left cliff and keeps walking a few steps. All coordinates are world-space; root plane z = STAGE_Z.
 // ---------------------------------------------------------------------------
-export const JUMP = {
-  S1: 44.0, LEN: 11.0,
-  STAGE_Z: 26.0,
-  XA: 87.6, XB: 108.0,
-  TOP_A: 7.2, TOP_B: 6.6,
-  LEFT: [65.0, 93.4], RIGHT: [100.9, 130.0], Z0: 18.5, Z1: 35.0,
-  T_STAND: 1.35, T_CROUCH: 2.45, T_PUSH: 2.95, T_TAKEOFF: 3.25, T_LAND: 7.05, T_RECOVER: 8.9,
-  H: 6.4,
-};
+const WALK_V = 0.70, T_GAIT = 3.40, D_STANCE = 0.595;
+const AMP = WALK_V * D_STANCE * T_GAIT / 2; // 0.708 m foot swing amplitude
+const C_STOP = 1 + 0.5 * D_STANCE;          // 1.2975 cycles: phase-0 legs mid-stance (dx 0), phase-0.5 legs mid-swing above hip
+const C_WALKOUT = 0.5 * D_STANCE;           // 0.2975: start walking out from the planted neutral stance
+const TA_WALK = C_STOP * T_GAIT;            // 4.4115 s walking in
+const T_SET = 0.42, T_CROUCH = 1.10, T_DEEP = 0.35, T_PUSH = 0.30, T_FLIGHT = 3.8, T_RECOVER = 1.45, LEN = 17.0;
+const T_CROUCH0 = TA_WALK + T_SET;
+const T_CROUCH_END = T_CROUCH0 + T_CROUCH;
+const T_PUSH0 = T_CROUCH_END + T_DEEP;
+const T_TAKEOFF = T_PUSH0 + T_PUSH;
+const T_LAND = T_TAKEOFF + T_FLIGHT;
+const T_DEP = T_LAND + T_RECOVER;
 const BODY_Y = 1.25;
-const STAND_A = JUMP.TOP_A + BODY_Y;
-const STAND_B = JUMP.TOP_B + BODY_Y;
-const FLIGHT = JUMP.T_LAND - JUMP.T_TAKEOFF; // 3.8 s
+
+export const JUMP = {
+  S1: 44.0, LEN,
+  STAGE_Z: 26.0,
+  XA: 105.2, XB: 84.8,                       // take-off on the RIGHT cliff → landing on the LEFT cliff (walking direction −X)
+  TOP_A: 7.2, TOP_B: 6.6,                    // LEFT (landing) cliff top 7.2, RIGHT (start) cliff top 6.6
+  LEFT: [65.0, 93.4], RIGHT: [100.9, 130.0], Z0: 18.5, Z1: 35.0,
+  H: 6.4,
+  WALK_V, T_GAIT, D_STANCE, AMP, C_STOP, C_WALKOUT,
+  TA_WALK, T_SET, T_CROUCH0, T_CROUCH_END, T_PUSH0, T_TAKEOFF, T_LAND, T_DEP, T_RECOVER, T_FLIGHT,
+};
+const STAND_R = JUMP.TOP_B + BODY_Y; // 7.85 on the right cliff
+const STAND_L = JUMP.TOP_A + BODY_Y; // 8.45 on the left cliff
+const BOB_STOP = 0.065 * Math.sin(TAU * 2 * C_STOP + 0.5) - 0.012;
 
 function keyed(t, ks) {
   if (t <= ks[0][0]) return ks[0][1];
@@ -34,57 +48,106 @@ function keyed(t, ks) {
   return ks[ks.length - 1][1];
 }
 
-// body lean (bodySway.rotation.z; negative = top leans toward +X / screen-right)
+// body lean (bodySway.rotation.z; positive = top leans toward −X = forward when walking / jumping left)
 const LEAN_Z = [
-  [0, 0.004], [1.35, 0.006], [2.15, 0.050], [2.60, 0.030], [3.05, -0.115], [3.25, -0.165],
-  [4.15, -0.155], [5.15, -0.050], [5.95, 0.045], [6.75, 0.105], [7.05, 0.075], [7.30, -0.095],
-  [7.85, -0.030], [8.35, 0.032], [9.0, -0.016], [9.6, 0.005], [10.4, 0.0], [11.0, 0.0],
+  [0, 0.0], [T_CROUCH0, 0.0], [T_CROUCH_END, -0.050], [T_PUSH0 + 0.10, -0.032],
+  [T_TAKEOFF - 0.06, 0.112], [T_TAKEOFF, 0.165], [T_TAKEOFF + 0.9, 0.155],
+  [T_TAKEOFF + 1.9, 0.050], [T_TAKEOFF + 2.7, -0.045], [T_LAND - 0.30, -0.105],
+  [T_LAND, -0.075], [T_LAND + 0.25, 0.095], [T_LAND + 0.80, 0.030],
+  [T_LAND + 1.05, -0.032], [T_DEP, 0.006], [T_DEP + 0.8, 0.0], [LEN, 0.0],
 ];
 
+// ---------------------------------------------------------------------------
+//  Kinematics of scene 2 (pure functions of jump-local time lt in seconds)
+//  modes: 'walk' (gait on a cliff) · 'settle' (plant airborne pair) · 'ground' (crouch + push-off)
+//         · 'air' (ballistic flight right→left) · 'land' (absorb + recover)
+// ---------------------------------------------------------------------------
 export function jumpPose(lt) {
   const J = JUMP;
-  let x = J.XA, y = STAND_A, air = false, s = 0, impact = 0, takeoffEnv = 0;
+  // 1) walking in on the right cliff, heading left toward the gorge
+  if (lt < J.TA_WALK) {
+    const x = J.XA + J.WALK_V * (J.TA_WALK - lt);
+    return { mode: 'walk', x, cyc: lt / J.T_GAIT, groundTop: J.TOP_B, ramp: 1, bobRamp: 1, air: false, airArc: 0, boost: 1 };
+  }
+  // 5) walking on after landing on the left cliff
+  if (lt >= J.T_DEP) {
+    const u = lt - J.T_DEP;
+    const x = J.XB - J.WALK_V * u;
+    return { mode: 'walk', x, cyc: J.C_WALKOUT + u / J.T_GAIT, groundTop: J.TOP_A, ramp: smoothstep(0, 0.22, u), bobRamp: smoothstep(0, 0.5, u), air: false, airArc: 0, boost: 1 };
+  }
+  // 1b) both feet planted under the hips, settle from walking bob
+  if (lt < J.T_CROUCH0) {
+    const u = clamp((lt - J.TA_WALK) / J.T_SET);
+    const y = STAND_R + BOB_STOP * Math.pow(1 - u, 2) - 0.05 * Math.sin(Math.PI * u);
+    return {
+      mode: 'settle', u, x: J.XA, y, groundTop: J.TOP_B, leanZ: keyed(lt, LEAN_Z),
+      leanX: 0.010 * Math.sin(lt * 0.8 + 0.3) * u, yaw: 0.006 * Math.sin(lt * 0.55 + 1.0) * u, swayY: 0,
+      air: false, airArc: 0, boost: 1 + 0.45 * smoothstep(J.T_PUSH0, J.T_TAKEOFF, lt),
+    };
+  }
+  // 2) crouch + push-off while the feet stay planted on the right cliff
   if (lt < J.T_TAKEOFF) {
-    let dy = 0;
-    if (lt < J.T_STAND) {
-      dy = 0.018 * Math.sin(lt * 1.7) * smoothstep(0.15, 0.6, lt);
-    } else if (lt < J.T_CROUCH) {
-      dy = -1.05 * smoother((lt - J.T_STAND) / (J.T_CROUCH - J.T_STAND));
-    } else if (lt < J.T_PUSH) {
-      dy = -1.05 - 0.08 * smoothstep(J.T_CROUCH, J.T_PUSH, lt);
-    } else {
-      const u = clamp((lt - J.T_PUSH) / (J.T_TAKEOFF - J.T_PUSH));
-      dy = -1.13 + 1.13 * Math.pow(u, 1.55);
-    }
-    y = STAND_A + dy;
-    takeoffEnv = smoothstep(J.T_PUSH, J.T_TAKEOFF, lt);
-  } else if (lt < J.T_LAND) {
-    air = true;
-    s = (lt - J.T_TAKEOFF) / FLIGHT;
-    x = lerp(J.XA, J.XB, s);
-    y = lerp(STAND_A, STAND_B, s) + J.H * 4 * s * (1 - s);
-    takeoffEnv = Math.exp(-(lt - J.T_TAKEOFF) * 2.4);
-  } else {
-    x = J.XB;
-    const td = lt - J.T_LAND;
-    const press = smoothstep(0, 0.16, td);
-    const recover = 1 - smoothstep(0.30, 1.20, td);
-    const ripple = 1 + 0.09 * Math.sin(td * 10.5) * Math.exp(-td * 3.0) * smoothstep(0.10, 0.30, td);
-    const compress = 0.95 * press * recover * ripple;
-    const settle = 0.035 * Math.sin((td - 1.2) * 3.4) * Math.exp(-Math.max(0, td - 1.2) * 2.0) * smoothstep(1.2, 1.5, td);
-    const breathe = 0.018 * Math.sin((td - 1.5) * 1.7) * smoothstep(1.5, 2.0, td);
-    y = STAND_B - compress + settle + breathe;
-    impact = Math.exp(-td * 1.9) * smoothstep(0, 0.06, td);
+    let dy;
+    if (lt < J.T_CROUCH_END) dy = -1.05 * smoother((lt - J.T_CROUCH0) / (J.T_CROUCH_END - J.T_CROUCH0));
+    else if (lt < J.T_PUSH0) dy = -1.05 - 0.08 * smoothstep(J.T_CROUCH_END, J.T_PUSH0, lt);
+    else { const u = clamp((lt - J.T_PUSH0) / (J.T_TAKEOFF - J.T_PUSH0)); dy = -1.13 + 1.13 * Math.pow(u, 1.55); }
+    const takeoffEnv = smoothstep(J.T_PUSH0, J.T_TAKEOFF, lt);
+    return {
+      mode: 'ground', x: J.XA, y: STAND_R + dy, groundTop: J.TOP_B, leanZ: keyed(lt, LEAN_Z),
+      leanX: 0.008 * Math.sin(lt * 0.8 + 0.3), yaw: 0.005 * Math.sin(lt * 0.55 + 1.0), swayY: 0,
+      air: false, airArc: 0, boost: 1 + 0.45 * takeoffEnv,
+    };
   }
-  const leanZ = keyed(lt, LEAN_Z);
-  let leanX = 0.010 * Math.sin(lt * 0.8 + 0.3);
-  let yaw = 0.006 * Math.sin(lt * 0.55 + 1.0);
-  if (air) {
-    leanX += 0.028 * Math.sin(TAU * s * 1.35 + 0.4) * Math.sin(Math.PI * s);
-    yaw += 0.022 * Math.sin(TAU * s) * Math.sin(Math.PI * s);
+  // 3) airborne: ballistic arc from the right cliff to the left cliff (moving −X, landing slightly higher)
+  if (lt < J.T_LAND) {
+    const s = (lt - J.T_TAKEOFF) / J.T_FLIGHT;
+    const arc = 4 * s * (1 - s);
+    const x = lerp(J.XA, J.XB, s);
+    const y = lerp(STAND_R, STAND_L, s) + J.H * arc;
+    const leanX = 0.010 * Math.sin(lt * 0.8 + 0.3) + 0.028 * Math.sin(TAU * s * 1.35 + 0.4) * Math.sin(Math.PI * s);
+    const yaw = 0.006 * Math.sin(lt * 0.55 + 1.0) + 0.022 * Math.sin(TAU * s) * Math.sin(Math.PI * s);
+    const takeoffEnv = Math.exp(-(lt - J.T_TAKEOFF) * 2.4);
+    return {
+      mode: 'air', s, x, y, air: true, airArc: arc, leanZ: keyed(lt, LEAN_Z), leanX, yaw,
+      swayY: 0.016 * Math.sin(lt * 1.4 + 0.2) * Math.sin(Math.PI * s), boost: 1 + 0.45 * takeoffEnv,
+    };
   }
-  const boost = 1 + 1.0 * impact + 0.45 * takeoffEnv;
-  return { x, y, air, s, leanZ, leanX, yaw, impact, takeoff: takeoffEnv, boost, swayY: 0.016 * Math.sin(lt * 1.4 + 0.2) };
+  // 4) landed on the left cliff: absorb the impact and recover
+  const td = lt - J.T_LAND;
+  const press = smoothstep(0, 0.16, td);
+  const recover = 1 - smoothstep(0.30, 1.20, td);
+  const ripple = 1 + 0.09 * Math.sin(td * 10.5) * Math.exp(-td * 3.0) * smoothstep(0.10, 0.30, td);
+  const compress = 0.95 * press * recover * ripple;
+  const settle = 0.030 * Math.sin((td - 1.2) * 3.6) * Math.exp(-Math.max(0, td - 1.2) * 2.4) * smoothstep(1.2, 1.32, td);
+  const impact = Math.exp(-td * 1.9) * smoothstep(0, 0.06, td);
+  return {
+    mode: 'land', x: J.XB, y: STAND_L - compress + settle, groundTop: J.TOP_A, leanZ: keyed(lt, LEAN_Z),
+    leanX: 0.010 * Math.sin(lt * 0.8 + 0.3) * (1 - smoothstep(1.1, 1.45, td)),
+    yaw: 0.006 * Math.sin(lt * 0.55 + 1.0) * (1 - smoothstep(1.1, 1.45, td)), swayY: 0,
+    air: false, airArc: 0, boost: 1 + 1.0 * impact,
+  };
+}
+
+// smooth camera follow (critically-damped target tracking precomputed at 120 Hz → deterministic, framerate independent)
+const CAM_STEP = 1 / 120;
+const CAM_TAB = (() => {
+  const J = JUMP, n = Math.ceil(J.LEN / CAM_STEP) + 4;
+  const xs = new Float32Array(n), ys = new Float32Array(n);
+  const kX = 1 - Math.exp(-CAM_STEP * 2.2), kY = 1 - Math.exp(-CAM_STEP * 3.0);
+  let cx = jumpPose(0).x + 0.6, cy = 0;
+  for (let i = 0; i < n; i++) {
+    const t = Math.min(J.LEN, i * CAM_STEP);
+    const p = jumpPose(t);
+    cx += (p.x + 0.6 - cx) * (i === 0 ? 1 : kX);
+    cy += ((p.air ? p.airArc : 0) - cy) * (i === 0 ? 1 : kY);
+    xs[i] = cx; ys[i] = cy;
+  }
+  return { xs, ys, n };
+})();
+export function jumpCamera(lt) {
+  const f = clamp(lt, 0, JUMP.LEN) / CAM_STEP;
+  const i = Math.min(CAM_TAB.n - 2, Math.floor(f)), u = f - i;
+  return { x: lerp(CAM_TAB.xs[i], CAM_TAB.xs[i + 1], u), lift: lerp(CAM_TAB.ys[i], CAM_TAB.ys[i + 1], u) };
 }
 
 // ---------------------------------------------------------------------------
@@ -390,8 +453,9 @@ export function createJumpStage(scene, quality = 'high') {
       });
     }
   };
-  addBurst(J.T_PUSH - 0.04, J.XA, J.TOP_A, low ? 8 : 14, 501, 0.5);
-  addBurst(J.T_LAND - 0.03, J.XB, J.TOP_B, low ? 9 : 20, 733, -0.15);
+  // take-off: pushing left kicks dust backwards (+X, toward the right cliff edge); landing: dust splashes left (−X)
+  addBurst(J.T_PUSH0, J.XA, J.TOP_B, low ? 8 : 14, 501, 0.65);
+  addBurst(J.T_LAND - 0.03, J.XB, J.TOP_A, low ? 9 : 20, 733, -0.55);
 
   function update(lt, active) {
     for (const p of puffs) {

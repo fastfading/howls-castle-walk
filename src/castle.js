@@ -492,18 +492,20 @@ export class Castle {
     };
     const byMat = new Map();
     staticNode.traverse(o => { if (o.isMesh) { const nm = o.userData.matName; if (nm) { if (!byMat.has(nm)) byMat.set(nm, []); byMat.get(nm).push(o); } } });
-    // tail fan (spins slowly about the hub axis Z at (5.16, 6.96, 0))
-    const FAN_PIVOT = new THREE.Vector3(5.16, 6.96, 0.0);
-    const fanGroup = new THREE.Group(); fanGroup.name = 'fan_spin'; fanGroup.position.copy(FAN_PIVOT); staticNode.add(fanGroup);
-    for (const nm of ['fan_metal', 'fan_edge', 'fan_rib']) {
+    // upper-left windmill (4 lattice sails + hub on the front of the left dome): slow rotation about its Z axle at (-6.56, 13.82)
+    // (only the rotor layer in front of the support truss is taken; the truss beams & dome stay static)
+    const WIND_PIVOT = new THREE.Vector3(-6.56, 13.82, 1.64);
+    const windGroup = new THREE.Group(); windGroup.name = 'windmill_spin'; windGroup.position.copy(WIND_PIVOT); staticNode.add(windGroup);
+    const inWindmill = (x, y, z) => {
+      if (z < 1.50 || z > 1.82 || x > -5.62) return false;
+      const dx = x - WIND_PIVOT.x, dy = y - WIND_PIVOT.y;
+      return dx * dx + dy * dy < 1.32 * 1.32;
+    };
+    for (const nm of ['iron_dark', 'copper_dark', 'steel_grey']) {
       for (const src of (byMat.get(nm) || [])) {
-        const m2 = extractFromMesh(src, () => true, FAN_PIVOT, 'fan_' + nm);
-        if (m2) { fanGroup.add(m2); src.visible = false; }
+        const m2 = extractFromMesh(src, inWindmill, WIND_PIVOT, 'windmill_' + nm);
+        if (m2) windGroup.add(m2);
       }
-    }
-    for (const src of (byMat.get('hub_steel') || [])) {
-      const m2 = extractFromMesh(src, (x, y, z) => Math.abs(x - FAN_PIVOT.x) < 0.56 && Math.abs(y - FAN_PIVOT.y) < 0.56 && Math.abs(z) < 0.56, FAN_PIVOT, 'fan_hub');
-      if (m2) fanGroup.add(m2); // other hub_steel parts stay static
     }
     // small hanging lantern + chain on the front-left crane (swings about its hook at (-6.55, 8.06, 4.25))
     const LAMP_PIVOT = new THREE.Vector3(-6.55, 8.06, 4.25);
@@ -578,7 +580,7 @@ export class Castle {
 
     const castle = new Castle(root, bodySway, staticNode, legs, null, scene);
     castle.materials = cache;
-    castle.fan = fanGroup; castle.lamp = lampGroup;
+    castle.windmill = windGroup; castle.lamp = lampGroup;
     castle.setShotTime(0, 0);
     root.updateMatrixWorld(true);
     castle.smoke = new CastleSmoke(root, scene, quality);
@@ -647,27 +649,64 @@ export class Castle {
     this.root.updateMatrixWorld(true);
   }
 
-  // scene 2 pose: crouch -> leap over the gorge -> land -> recover (mirrors reference 30–38 s)
+  // walking pose on the second-stage cliffs (same gait as the meadow walk, arbitrary root x / cliff top)
+  _applyWalkPose(cyc, rootX, groundTop, elapsed, ramp = 1, bobRamp = 1) {
+    const D = this.D, amp = this.amp, bodyY = this.bodyY;
+    const bob = 0.065 * Math.sin(TAU * 2 * cyc + 0.5) - 0.012;
+    const rootY = groundTop + bodyY + bob * bobRamp;
+    this.root.position.set(rootX, rootY, JUMP.STAGE_Z);
+    this.root.rotation.set(0, 0, 0);
+    this.bodySway.rotation.x = 0.014 * Math.sin(TAU * cyc + 0.4) + 0.004 * Math.sin(elapsed * 0.6);
+    this.bodySway.rotation.z = 0.010 * Math.sin(TAU * cyc + 1.2) + 0.003 * Math.sin(elapsed * 0.8);
+    this.bodySway.rotation.y = 0.009 * Math.sin(TAU * cyc + 2.2);
+    this.bodySway.position.y = 7.2 + 0.016 * Math.sin(TAU * 2 * cyc + 0.2) * bobRamp;
+    for (const leg of this.legs) {
+      const hip = leg.hip;
+      const ph = (((cyc + leg.phase) % 1) + 1) % 1;
+      let dx, lift, pitch;
+      if (ph < D) {
+        const p = ph / D;
+        dx = amp * (2 * p - 1); lift = 0; pitch = 0;
+      } else {
+        const p = (ph - D) / (1 - D);
+        dx = amp * Math.cos(Math.PI * p);
+        lift = 0.66 * Math.pow(Math.sin(Math.PI * p), 0.9) * ramp;
+        pitch = -0.12 * Math.sin(Math.PI * p) * ramp;
+      }
+      this._solveLeg(leg, hip[0] + dx, groundTop + FOOT_REST_Y + lift - rootY, hip[2], pitch);
+    }
+    this.root.updateMatrixWorld(true);
+  }
+
+  // scene 2 pose: walk in on the right cliff → plant & crouch → leap LEFT over the gorge → land on the left cliff → walk on
   setJumpPose(lt, elapsed = 0) {
     const J = JUMP;
     const pose = jumpPose(lt);
-    const rootZ = J.STAGE_Z;
-    this.root.position.set(pose.x, pose.y, rootZ);
+    if (pose.mode === 'walk') {
+      this._applyWalkPose(pose.cyc, pose.x, pose.groundTop, elapsed, pose.ramp, pose.bobRamp);
+      this._lampBoost = pose.boost || 1;
+      return;
+    }
+    this.root.position.set(pose.x, pose.y, J.STAGE_Z);
     this.root.rotation.set(0, 0, 0);
-    this.bodySway.rotation.set(pose.leanX, pose.yaw, pose.leanZ);
-    this.bodySway.position.y = 7.2 + pose.swayY;
+    this.bodySway.rotation.set(pose.leanX || 0, pose.yaw || 0, pose.leanZ || 0);
+    this.bodySway.position.y = 7.2 + (pose.swayY || 0);
     const fyFull = FOOT_REST_Y - this.bodyY; // root-space foot height with legs fully extended (-1.2)
     for (const leg of this.legs) {
       const hip = leg.hip;
-      let tx, ty, tz, pitch;
+      let tx, ty, tz, pitch = 0;
       if (!pose.air) {
-        const onA = lt < J.T_TAKEOFF;
-        const gx = onA ? J.XA : J.XB, topY = onA ? J.TOP_A : J.TOP_B;
-        // feet stay planted on the cliff top while the body crouches / absorbs the landing
-        tx = gx + hip[0] - pose.x;
-        ty = (topY + FOOT_REST_Y) - pose.y;
+        // feet stay planted on the cliff top while crouching / absorbing the landing
+        let lift = 0;
+        if (pose.mode === 'settle' && leg.phase > 0.1) {
+          // the pair that was mid-swing when the walk-in ended lowers gently onto the ground
+          const u = pose.u;
+          lift = 0.66 * (1 - smoothstep(0, 0.9, u));
+          pitch = -0.12 * (1 - smoothstep(0, 0.85, u));
+        }
+        tx = hip[0];
+        ty = (pose.groundTop + FOOT_REST_Y + lift) - pose.y;
         tz = hip[2];
-        pitch = 0;
       } else {
         const s = pose.s, front = leg.sz > 0;
         // front legs tuck first, rear legs trail slightly; all extend again to meet the ground
@@ -684,7 +723,7 @@ export class Castle {
       this._solveLeg(leg, tx, ty, tz, pitch);
     }
     this.root.updateMatrixWorld(true);
-    this._lampBoost = pose.boost;
+    this._lampBoost = pose.boost || 1;
   }
 
   update(t, elapsed, dt, shotTime, opts) {
@@ -698,8 +737,8 @@ export class Castle {
     if (jump && this.smoke) this.smoke.warm();
     this.smoke.update(dt);
     SHARED_TOON.uTime.value = elapsed;
-    // tail fan on the front-right: slow continuous rotation about its hub
-    if (this.fan) this.fan.rotation.z = -elapsed * 0.52;
+    // windmill on the upper-left dome: slow continuous rotation about its axle (≈10 s per turn)
+    if (this.windmill) this.windmill.rotation.z = elapsed * 0.62;
     // hanging lantern at the front-left: gentle gravity pendulum sway (+ brief swing impulse on take-off / landing)
     if (this.lamp) {
       const boost = this._lampBoost || 1, w = 2.45;

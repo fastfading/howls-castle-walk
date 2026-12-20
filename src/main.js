@@ -6,7 +6,7 @@ import { createForest, createMeadow } from './flora.js';
 import { createMountains, updateMountains } from './mountains.js';
 import { createVillage } from './village.js';
 import { Castle } from './castle.js';
-import { createJumpStage, JUMP } from './jump.js';
+import { createJumpStage, JUMP, jumpCamera } from './jump.js';
 import { MusicEngine } from './audio.js';
 import { SHARED_TOON } from './materials.js';
 import { clamp, lerp, smoothstep, smoother, easeInOut, TAU } from './utils.js';
@@ -93,8 +93,8 @@ const state = {
   autoLoop: !stillParam,
   capture: false,
 };
-// 55 s loop = scene 1 (44 s: 10 s push-in storyboard + 34 s steady meadow walk, 30.8 m / ~52 footfalls)
-//            → white flash → scene 2 (11 s: the castle leaps across a rocky gorge, like the reference 30–38 s)
+// 61 s loop = scene 1 (44 s: 10 s push-in storyboard + 34 s steady meadow walk, 30.8 m / ~52 footfalls)
+//            → white flash → scene 2 (17 s: walk in on the right cliff → leap left across a rocky gorge, like the reference 30–38 s → walk on)
 //            → white flash → loop
 const SHOT_LEN = JUMP.S1;               // 44.0 s first segment
 const JUMP_LEN = JUMP.LEN;              // 11.0 s jump segment
@@ -120,16 +120,14 @@ function timelineAt(t) {
   return { tt, scene, lt, shotT: scene === 1 ? tt : 0, skyT: scene === 1 ? tt : 12.0, flash, fade: 1 - cover, fadeColor };
 }
 
-// scene 2 camera: wide side view of both cliffs; gentle pan following the jump, 16:9 framing widened for narrow screens
-const JUMP_CAM = { D: 68.0, cy: 16.2, tz: 15.6, x0: 89.1, x1: 105.0 };
+// scene 2 camera: wide side view of both cliffs; smooth (precomputed 120 Hz) tracking of walk-in → jump → walk-out
+const JUMP_CAM = { D: 68.0, cy: 16.2, tz: 15.6 };
 function computeJumpCam(lt) {
   const J = JUMP;
-  const pan = smoother(clamp((lt - 1.2) / 6.6));
-  const s = clamp((lt - J.T_TAKEOFF) / (J.T_LAND - J.T_TAKEOFF));
-  const arc = lt >= J.T_TAKEOFF && lt < J.T_LAND ? 4 * s * (1 - s) : 0;
-  const cx = lerp(JUMP_CAM.x0, JUMP_CAM.x1, pan);
-  const tz = JUMP_CAM.tz + 0.9 * arc;
-  _basePos.set(cx, JUMP_CAM.cy + 0.25 * arc, J.STAGE_Z + JUMP_CAM.D);
+  const c = jumpCamera(lt);
+  const cx = c.x;
+  const tz = JUMP_CAM.tz + 0.9 * c.lift;
+  _basePos.set(cx, JUMP_CAM.cy + 0.25 * c.lift, J.STAGE_Z + JUMP_CAM.D);
   _baseTgt.set(cx, tz, J.STAGE_Z);
   let fov = 34;
   const aspect = camera.aspect;
@@ -384,7 +382,7 @@ function step(dt, now = performance.now()) {
 // ---------------- debug API ----------------
 window.__howl = {
   ready: false,
-  get state() { const tl = timelineAt(state.shotT); return { ready: state.ready, paused: state.paused, shotT: state.shotT, elapsed: state.elapsed, clear: sky?.clear ?? 0, fade: state.fade, scene: tl.scene, lt: +tl.lt.toFixed(2), flash: +tl.flash.toFixed(2), fanAngle: castle?.fan ? castle.fan.rotation.z : 0, lampAngle: castle?.lamp ? castle.lamp.rotation.z : 0, orbit: { ...state.orbit }, stats: { ...state.stats }, quality }; },
+  get state() { const tl = timelineAt(state.shotT); return { ready: state.ready, paused: state.paused, shotT: state.shotT, elapsed: state.elapsed, clear: sky?.clear ?? 0, fade: state.fade, scene: tl.scene, lt: +tl.lt.toFixed(2), flash: +tl.flash.toFixed(2), windAngle: castle?.windmill ? castle.windmill.rotation.z : 0, lampAngle: castle?.lamp ? castle.lamp.rotation.z : 0, orbit: { ...state.orbit }, stats: { ...state.stats }, quality }; },
   setShot(t) { state.autoLoop = false; state.paused = true; state.shotT = t; state.cycleT = t; },
   play() { state.autoLoop = true; state.paused = false; },
   pause() { state.paused = true; },
